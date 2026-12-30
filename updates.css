@@ -57,6 +57,22 @@
 .release-section h2 { font-size: 22px; padding-bottom: 16px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
 .release-section ul { padding-left: 22px; margin: 0; }
 .release-section li { padding: 0 0 15px 4px; line-height: 1.95; overflow-wrap: anywhere; }
+.release-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1.25rem;
+  margin-block: 1rem 3rem;
+}
+.release-figures figure { margin: 0; min-width: 0; text-align: center; }
+.release-figures a { display: block; max-inline-size: 19rem; margin-inline: auto; border-radius: 1.5rem; }
+.release-figures img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px var(--line), 0 8px 22px #193f3212;
+}
+.release-figures figcaption { color: var(--green); margin-top: 1rem; line-height: 1.6; font-size: 0.94rem; }
 .release-section li::marker { color: #739779; }
 .source-note { font-size: 13px; color: var(--muted); }
 .source-note p { margin: 0; }

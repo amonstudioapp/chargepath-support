@@ -65,6 +65,65 @@ class ValidationTests(unittest.TestCase):
                 build.validate_data(value)
 
 
+class IllustratedReleaseTests(unittest.TestCase):
+    def article(self, **values):
+        figure = {"file": "map.png", "width": 640, "height": 1391, "alt": "綠色地圖", "caption": "點選 <站點>", **values}
+        record = release(sections=[{"title": "找站", "items": ["展開地圖"], "figures": [figure]}])
+        return build.validate_data({"releases": [record]})[0]
+
+    def test_screenshots_are_local_sized_and_escaped(self):
+        html = build.render_sections(self.article())
+        self.assertIn('../../assets/updates/1.2.0/map.png', html)
+        self.assertIn('width="640" height="1391"', html)
+        self.assertIn('alt="綠色地圖"', html)
+        self.assertIn('<figcaption>點選 &lt;站點&gt;</figcaption>', html)
+        self.assertNotIn('<站點>', html)
+
+    def test_invalid_illustrations_rejected(self):
+        for invalid in ({"file": "../leak.png"}, {"file": "https://example.org/x.png"},
+                        {"alt": ""}, {"caption": " "}, {"width": True}, {"height": -1}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.article(**invalid)
+
+
+class PreviewTests(unittest.TestCase):
+    def setUp(self):
+        self.preview = release("1.3.2", source="preview", date="2026-10-01")
+        self.data = {"releases": [self.preview, release("1.3.0")]}
+
+    def test_preview_has_clear_status_without_rss_announcement(self):
+        pages = build.render_site(build.ROOT, build.validate_data(self.data))
+        index = pages["updates/index.html"]
+        self.assertIn('<span class="edition-label">更新預告</span>', index)
+        self.assertIn("尚未上架", index)
+        self.assertIn("更新預告", build.render_row(self.preview))
+        detail = pages["updates/1.3.2/index.html"]
+        self.assertIn('property="og:title" content="電程 1.3.2｜更新預告', detail)
+        self.assertIn("尚未上架", detail)
+        self.assertIn("更新預告", pages["updates/1.3.0/index.html"])
+        self.assertNotIn("1.3.2", pages["updates/feed.xml"])
+        self.assertIn("1.3.0", pages["updates/feed.xml"])
+
+    def test_preview_promoted_once_with_editorial_content_and_taipei_date(self):
+        before = copy.deepcopy(self.data)
+        result, changed = sync.merge_payload(self.data, payload(version="1.3.2"))
+        self.assertTrue(changed)
+        self.assertEqual(self.data, before)
+        self.assertEqual(result["releases"][0], dict(self.preview, date="2026-10-06", source="editorial"))
+        self.assertEqual(sync.merge_payload(result, payload(version="1.3.2")), (result, False))
+        pages = build.render_site(build.ROOT, result["releases"])
+        self.assertIn("最新版本", pages["updates/index.html"])
+        self.assertNotIn("更新預告", pages["updates/1.3.2/index.html"])
+        self.assertIn("1.3.2", pages["updates/feed.xml"])
+
+    def test_preview_does_not_block_intermediate_release(self):
+        result, changed = sync.merge_payload(self.data, payload(version="1.3.1"))
+        self.assertTrue(changed)
+        self.assertEqual([r["version"] for r in result["releases"]], ["1.3.2", "1.3.1", "1.3.0"])
+        self.assertEqual(result["releases"][0], self.preview)
+        self.assertEqual(sync.merge_payload(result, payload(version="1.3.1")), (result, False))
+
+
 class BuildTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

@@ -31,16 +31,35 @@ def plain_text(value, label, limit=10000):
     return value
 
 
+def validate_figures(figures):
+    if not isinstance(figures, list) or len(figures) > 8:
+        raise ValueError("Expected up to eight illustrations per section")
+    for figure in figures:
+        if not isinstance(figure, dict) or set(figure) != {"file", "alt", "caption", "width", "height"}:
+            raise ValueError("Invalid illustration fields")
+        name = plain_text(figure["file"], "filename", 80)
+        if not re.fullmatch(r"[a-z0-9-]+[.]png", name):
+            raise ValueError("Illustrations must be local PNG files")
+        for key in ("alt", "caption"):
+            plain_text(figure[key], key, 300)
+        for key in ("width", "height"):
+            if type(figure[key]) is not int or not 1 <= figure[key] <= 8192:
+                raise ValueError("Invalid image dimensions")
+
+
 def validate_blocks(blocks, label, field, required=False):
     if not isinstance(blocks, list) or len(blocks) > 100 or (required and not blocks):
         raise ValueError(f"{label} must be a {'nonempty ' if required else ''}list")
     for block in blocks:
-        if not isinstance(block, dict) or set(block) != {"title", field}:
+        fields = {"title", field}
+        allowed = fields | {"figures"} if field == "items" else fields
+        if not isinstance(block, dict) or not fields <= set(block) <= allowed:
             raise ValueError(f"Invalid {label} block")
         plain_text(block["title"], f"{label} title", 200)
         if field == "description":
             plain_text(block[field], f"{label} description")
         else:
+            validate_figures(block.get("figures", []))
             items = block[field]
             if not isinstance(items, list) or not items or len(items) > 100:
                 raise ValueError("Section items must be a nonempty list")
@@ -70,7 +89,7 @@ def validate_data(data, allow_empty=False):
         date.fromisoformat(stamp)
         plain_text(item["title"], "title", 200)
         plain_text(item["summary"], "summary")
-        if item["source"] not in ("app-store", "editorial"):
+        if item["source"] not in ("app-store", "editorial", "preview"):
             raise ValueError("Unsupported source")
         validate_blocks(item.get("highlights", []), "highlights", "description")
         validate_blocks(item["sections"], "sections", "items", required=True)
@@ -91,18 +110,38 @@ def render_highlights(release):
         for number, item in enumerate(release.get("highlights", []), 1))
 
 
+def render_figures(version, figures, first_section):
+    if not figures:
+        return ""
+    loading = "" if first_section else ' loading="lazy"'
+    cards = []
+    for figure in figures:
+        url = f'../../assets/updates/{version}/{figure["file"]}'
+        cards.append(
+            f'<figure><a href="{url}" aria-label="放大圖片，{escape(figure["alt"])}"><img src="{url}" alt="{escape(figure["alt"])}" '
+            f'width="{figure["width"]}" height="{figure["height"]}"{loading}></a>'
+            f'<figcaption>{escape(figure["caption"])}</figcaption></figure>')
+    return '<div class="release-figures">' + ''.join(cards) + '</div>'
+
+
 def render_sections(release):
     return "\n".join(
         f'<section class="release-section" id="section-{number}"><h2>{escape(section["title"])}</h2>'
-        '<ul>' + ''.join(f'<li>{escape(item)}</li>' for item in section["items"]) + '</ul></section>'
+        '<ul>' + ''.join(f'<li>{escape(item)}</li>' for item in section["items"]) + '</ul>'
+        + render_figures(release['version'], section.get('figures', []), number == 1) + '</section>'
         for number, section in enumerate(release["sections"], 1))
+
+
+def release_title(release):
+    prefix = "更新預告｜" if release["source"] == "preview" else ""
+    return prefix + escape(release["title"])
 
 
 def render_row(release):
     version = escape(release["version"])
     return (f'<article class="release-row"><div class="release-stamp"><span class="version">v{version}</span>'
             f'<time datetime="{escape(release["date"])}">{display_date(release["date"])}</time></div>'
-            f'<div><h2><a href="./{version}/">{escape(release["title"])}</a></h2>'
+            f'<div><h2><a href="./{version}/">{release_title(release)}</a></h2>'
             f'<p>{escape(release["summary"])}</p></div><a class="read-release" href="./{version}/" '
             f'aria-label="閱讀 {version} 完整更新">閱讀更新 ↗</a></article>')
 
@@ -111,12 +150,16 @@ def neighbor_link(release, label):
     if release is None:
         return ""
     version = escape(release["version"])
+    if release["source"] == "preview":
+        label = "更新預告"
     return f'<a href="../{version}/">{label} · v{version}</a>'
 
 
 def render_feed(releases):
     items = []
     for release in releases:
+        if release["source"] == "preview":
+            continue
         url = f'{BASE_URL}/updates/{release["version"]}/'
         published = format_datetime(datetime.combine(date.fromisoformat(release["date"]),
                                                      datetime.min.time(), timezone.utc))
@@ -133,17 +176,22 @@ def render_site(root, releases):
     index_template = Template((root / "templates/updates-index.html").read_text(encoding="utf-8"))
     detail_template = Template((root / "templates/update-detail.html").read_text(encoding="utf-8"))
     latest = releases[0]
+    preview = latest["source"] == "preview"
     pages = {"updates/index.html": index_template.substitute(
-        latest_version=escape(latest["version"]), latest_date=display_date(latest["date"]),
+        latest_label="更新預告" if preview else "最新版本",
+        latest_version=escape(latest["version"]), latest_date="尚未上架" if preview else display_date(latest["date"]),
         latest_title=escape(latest["title"]), latest_summary=escape(latest["summary"]),
         latest_url=f'./{latest["version"]}/', latest_highlights=render_highlights(latest),
         release_list="\n".join(render_row(release) for release in releases)),
         "updates/feed.xml": render_feed(releases)}
     for number, release in enumerate(releases):
         version = release["version"]
+        stamp = display_date(release["date"])
+        if release["source"] == "preview":
+            stamp = f"{stamp} 預告 · 尚未上架"
         note = f'<p class="source-note">{escape(release["sourceNote"])}</p>' if release.get("sourceNote") else ""
         pages[f"updates/{version}/index.html"] = GENERATED_MARKER + detail_template.substitute(
-            version=escape(version), date=display_date(release["date"]), title=escape(release["title"]),
+            version=escape(version), date=stamp, title=release_title(release),
             summary=escape(release["summary"]), highlights=render_highlights(release),
             sections=render_sections(release), source_note=note,
             previous_link=neighbor_link(releases[number + 1] if number + 1 < len(releases) else None, "上一個版本"),

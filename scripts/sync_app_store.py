@@ -62,11 +62,15 @@ def release_from_payload(payload):
 def merge_payload(data, payload):
     existing = validate_data(data, allow_empty=True)
     entry = release_from_payload(payload)
-    if existing and version_key(entry["version"]) <= version_key(existing[0]["version"]):
+    key = version_key(entry["version"])
+    preview = next((r for r in existing if r["source"] == "preview" and version_key(r["version"]) == key), None)
+    if preview:
+        # Keep the preview's permanent URL, copy and artwork when Apple publishes it.
+        entry = {**preview, "source": "editorial", "date": entry["date"]}
+    elif any(r["source"] != "preview" and version_key(r["version"]) >= key for r in existing):
         return data, False
-    merged = {"releases": [entry, *existing]}
-    validate_data(merged)
-    return merged, True
+    merged = [entry] + [r for r in existing if r is not preview]
+    return {"releases": validate_data({"releases": merged})}, True
 
 
 def atomic_write(path, data):
@@ -97,7 +101,7 @@ def main(argv=None):
         merged, changed = merge_payload(data, payload)
         if changed and not args.dry_run:
             atomic_write(path, merged)
-        print(f'New version: {merged["releases"][0]["version"]}' if changed else "No new App Store version.")
+        print(f'New version: {payload["results"][0]["version"]}' if changed else "No new App Store version.")
         return 0
     except (OSError, ValueError, KeyError) as error:
         print(f"Cannot sync App Store: {error}", file=sys.stderr)

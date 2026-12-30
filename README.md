@@ -1,6 +1,6 @@
 # 電程 Dency 支援網站
 
-GitHub Pages 靜態網站。Python 3.10 以上可建置；Pillow 用於產生版本分享圖，線上瀏覽不需要 JavaScript。
+GitHub Pages 靜態網站。Python 3.11 以上可建置；Pillow 用於產生版本分享圖，線上瀏覽不需要 JavaScript。
 
 - [支援中心](https://dency.app/)
 - [版本更新總覽](https://dency.app/updates/)
@@ -32,7 +32,7 @@ GitHub Actions 的 **Sync updates and publish Pages** 會每 6 小時檢查 App 
 
 **發布新版後建議立即執行一次**：到 Actions → Sync updates and publish Pages → Run workflow。也可執行 `gh workflow run pages.yml --repo amonstudioapp/chargepath-support`。無需新增金鑰；工作流程使用 GitHub 提供的 token。
 
-App Store Lookup 只提供當下最新版本。若兩次檢查之間連續發布多版、排程停用或服務長時間無法連線，中間版本要手動補入。版本資訊不變時不覆寫已保存內容；同一版本在商店更正文案，也請手動同步修正。本流程不自動抓取尚未公開的 TestFlight 或送審內容。
+App Store Lookup 只提供當下最新版本。若兩次檢查之間連續發布多版、排程停用或服務長時間無法連線，中間版本要手動補入。已上架的版本資訊不變時會保留原有內容；已發布的同一版本在商店更正文案，也請手動同步修正。本流程不自動抓取尚未公開的 TestFlight 或送審內容。
 
 公開儲存庫長期沒有活動時，GitHub 可能停用排程（目前為 60 天），須到 Actions 重新啟用。同步失敗會讓該次工作流程失敗，既有線上網站仍保留；可在 Actions 檢查原因並重跑。參考 [GitHub 排程規則](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
 
@@ -58,7 +58,11 @@ App Store Lookup 只提供當下最新版本。若兩次檢查之間連續發布
 }
 ```
 
-以上為格式範例，不是已發布版本。`highlights` 與 `sourceNote` 可省略；`source` 可用 `app-store` 或 `editorial`；不要貼入 HTML。版本接受 1–3 組整數（如 `2`、`2.1`、`2.1.0`），同義版本不可重複。發布日期以台灣日期填寫。
+已確認要公開的預告使用 `source: "preview"` 和台灣預告日期。預告會出現在網站並標明尚未上架，RSS 僅列已上架版本。同步讀到同版時會自動改為 `editorial` 並套用上架日，保留原網址、圖文和標題。如果排程錯過該版本，請手動核實上架狀態與日期。
+
+在 `sections` 的各段落可選填 `figures` 陣列，每張圖片填入 `file`、`alt`、`caption`、`width`、`height`。使用 `assets/updates/<version>/` 內的 PNG 檔，檔名限小寫英數與連字號。寬高填入實際像素，替代文字描述畫面，圖說說明操作。請先確認截圖不含個人資料。
+
+以上為格式範例，不是已發布版本。`highlights` 與 `sourceNote` 可省略；`source` 可用 `app-store`、`editorial` 或 `preview`；不要貼入 HTML。版本接受 1–3 組整數（如 `2`、`2.1`、`2.1.0`），同義版本不可重複。發布日期以台灣日期填寫。
 
 ```sh
 python3 -m pip install -r requirements.txt
